@@ -22,6 +22,7 @@ export type Database = {
           lesson_id: string
           visitor_hash: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_type: string
@@ -55,6 +56,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -88,6 +90,7 @@ export type Database = {
           lesson_id: string
           topic_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -109,6 +112,7 @@ export type Database = {
           lesson_id: string
           visitor_hash: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -150,6 +154,7 @@ export type Database = {
           updated_at: string
           views_count: number
         }
+        ComputedFields: never
         Insert: {
           audio_duration_seconds?: number | null
           audio_url?: string | null
@@ -203,6 +208,7 @@ export type Database = {
           lesson_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -234,6 +240,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -261,6 +268,7 @@ export type Database = {
           setting_value: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -289,6 +297,7 @@ export type Database = {
           sort_order: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -324,6 +333,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -344,7 +354,7 @@ export type Database = {
     }
     Functions: {
       get_audio_analytics: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           downloads_today: number
           downloads_total: number
@@ -373,7 +383,7 @@ export type Database = {
         }[]
       }
       get_lesson_analytics: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           lesson_id: string
           lesson_title: string
@@ -384,7 +394,7 @@ export type Database = {
         }[]
       }
       get_public_profiles: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           avatar_url: string
           created_at: string
