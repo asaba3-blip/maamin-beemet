@@ -6,4 +6,4 @@
 - [ ] Request manual indexing in Search Console for the 8 lessons blocked by noindex, then the newest 6 — user action after publish
 - [ ] First ad campaign: settle brief (goal, audience, budget, channel) — waiting on user answers
 
-- [ ] Sharpen summaries, openings and headings in the Akedah, graves and “What is divine providence?” lessons without changing the author’s position
+- [x] Sharpen summaries, openings and headings in the Akedah, graves and “What is divine providence?” lessons without changing the author’s position
