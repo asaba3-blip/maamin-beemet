@@ -112,7 +112,8 @@ function buildHead(lesson) {
     `<script type="application/ld+json">${JSON.stringify(schema)}</script>`,
   ]
     .filter(Boolean)
-    .join('\n    ');
+    .join('\n    ')
+    .replace(/<(title|meta)\b/g, '<$1 data-rh="true"');
 }
 
 function buildNoscript(lesson, lessons) {
@@ -133,19 +134,23 @@ function buildNoscript(lesson, lessons) {
     .join('\n');
 }
 
-function renderLessonHtml(template, lesson, lessons) {
+function replacePageHead(template, head) {
   let html = template;
 
   // Drop the site-wide head tags that must not be duplicated per lesson.
   html = html
-    .replace(/<title>[\s\S]*?<\/title>\s*/i, '')
-    .replace(/<meta\s+name="title"[^>]*>\s*/i, '')
-    .replace(/<meta\s+name="description"[^>]*>\s*/i, '')
+    .replace(/<title\b[^>]*>[\s\S]*?<\/title>\s*/i, '')
+    .replace(/<meta\s+(?:data-rh="true"\s+)?name="title"[^>]*>\s*/i, '')
+    .replace(/<meta\s+(?:data-rh="true"\s+)?name="description"[^>]*>\s*/i, '')
     .replace(/<link\s+rel="canonical"[^>]*>\s*/i, '')
-    .replace(/<meta\s+property="og:(type|url|title|description|image)"[^>]*>\s*/gi, '')
-    .replace(/<meta\s+(?:name|property)="twitter:[^"]*"[^>]*>\s*/gi, '');
+    .replace(/<meta\s+(?:data-rh="true"\s+)?property="og:(type|url|title|description|image)"[^>]*>\s*/gi, '')
+    .replace(/<meta\s+(?:data-rh="true"\s+)?(?:name|property)="twitter:[^"]*"[^>]*>\s*/gi, '');
 
-  html = html.replace('</head>', `  ${buildHead(lesson)}\n  </head>`);
+  return html.replace('</head>', `  ${head}\n  </head>`);
+}
+
+function renderLessonHtml(template, lesson, lessons) {
+  let html = replacePageHead(template, buildHead(lesson));
   html = html.replace('<div id="root"></div>', `<div id="root"></div>\n    ${buildNoscript(lesson, lessons)}`);
   return html;
 }
@@ -154,11 +159,37 @@ async function prerender() {
   const template = await fs.readFile(path.join(distDir, 'index.html'), 'utf8');
   const lessons = await getLessons();
 
+  const MAX_PRERENDER_PAGES = 10000;
+  if (lessons.length + 1 > MAX_PRERENDER_PAGES) {
+    throw new Error(`Prerender page limit exceeded: ${lessons.length + 1}`);
+  }
+
   for (const lesson of lessons) {
     const dir = path.join(distDir, 'lesson', lesson.id);
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, 'index.html'), renderLessonHtml(template, lesson, lessons), 'utf8');
   }
+
+
+  // Give recordings its own share metadata in the HTML served before JavaScript.
+  const shareImage = template.match(/<meta\s+property="og:image"[^>]*content="([^"]+)"/)?.[1];
+  const recordingsHead = [
+    `<title>שיעורים מוקלטים | ${SITE_NAME}</title>`,
+    '<meta name="description" content="האזינו לשיעורים המוקלטים במקרא, אמונה ויהדות – כל ההקלטות במקום אחד." />',
+    '<meta property="og:type" content="website" />',
+    `<link rel="canonical" href="${BASE_URL}/recordings" />`,
+    `<meta property="og:url" content="${BASE_URL}/recordings" />`,
+    '<meta property="og:title" content="שיעורים מוקלטים" />',
+    '<meta property="og:description" content="כל השיעורים המוקלטים במקום אחד." />',
+    '<meta name="twitter:card" content="summary_large_image" />',
+    `<meta name="twitter:url" content="${BASE_URL}/recordings" />`,
+    '<meta name="twitter:title" content="שיעורים מוקלטים" />',
+    '<meta name="twitter:description" content="כל השיעורים המוקלטים במקום אחד." />',
+    shareImage ? `<meta property="og:image" content="${shareImage}" />` : '',
+    shareImage ? `<meta name="twitter:image" content="${shareImage}" />` : '',
+  ].filter(Boolean).join('\n    ').replace(/<(title|meta)\b/g, '<$1 data-rh="true"');
+  await fs.mkdir(path.join(distDir, 'recordings'), { recursive: true });
+  await fs.writeFile(path.join(distDir, 'recordings', 'index.html'), replacePageHead(template, recordingsHead), 'utf8');
 
   const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : undefined);
   const entries = [

@@ -48,6 +48,11 @@ export default function Recordings() {
       <Helmet>
         <title>שיעורים מוקלטים | לימודי מקרא ויהדות</title>
         <meta name="description" content="האזינו לשיעורים המוקלטים במקרא, אמונה ויהדות – כל ההקלטות במקום אחד." />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://maamin-beemet.co.il/recordings" />
+        <meta name="twitter:url" content="https://maamin-beemet.co.il/recordings" />
+        <meta name="twitter:title" content="שיעורים מוקלטים" />
+        <meta name="twitter:description" content="כל השיעורים המוקלטים במקום אחד." />
         <meta property="og:title" content="שיעורים מוקלטים" />
         <meta property="og:description" content="כל השיעורים המוקלטים במקום אחד." />
       </Helmet>
