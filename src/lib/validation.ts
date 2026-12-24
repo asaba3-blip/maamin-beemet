@@ -117,6 +117,16 @@ export const commentSchema = z.object({
 
 export type CommentFormData = z.infer<typeof commentSchema>;
 
+export const guestCommentSchema = commentSchema.extend({
+  guest_name: z.string()
+    .trim()
+    .max(60, { message: "שם או כינוי חייבים להיות עד 60 תווים" })
+    .optional()
+    .or(z.literal('')),
+});
+
+export type GuestCommentFormData = z.infer<typeof guestCommentSchema>;
+
 // File upload validation
 export const validateImageFile = (file: File): { valid: boolean; error?: string } => {
   const maxSize = 5 * 1024 * 1024; // 5MB

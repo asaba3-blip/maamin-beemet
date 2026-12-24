@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Trash2, MessageCircle, Sparkles } from "lucide-react";
-import { commentSchema } from "@/lib/validation";
+import { guestCommentSchema } from "@/lib/validation";
+import { createGuestComment } from "@/lib/guestEngagement";
 
 interface CommentRow {
   id: string;
   content: string;
   created_at: string;
-  user_id: string;
+  user_id: string | null;
+  guest_name: string | null;
   author_name: string;
   author_avatar: string | null;
 }
@@ -28,11 +31,11 @@ interface Props {
 const MAX_LEN = 1000;
 
 export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Props) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { toast } = useToast();
   const [comments, setComments] = useState<CommentRow[]>([]);
   const [content, setContent] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [guestName, setGuestName] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -57,7 +60,7 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
     setLoading(true);
     const { data: cData, error } = await supabase
       .from("comments")
-      .select("id, content, created_at, user_id")
+      .select("id, content, created_at, user_id, guest_name")
       .eq("lesson_id", lessonId)
       .order("created_at", { ascending: false });
 
@@ -67,8 +70,10 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
       return;
     }
 
-    const userIds = Array.from(new Set(cData.map((c) => c.user_id)));
-    let profileMap = new Map<string, { name: string; avatar: string | null }>();
+    const userIds = Array.from(
+      new Set(cData.map((c) => c.user_id).filter((id): id is string => Boolean(id)))
+    );
+    const profileMap = new Map<string, { name: string; avatar: string | null }>();
 
     if (userIds.length > 0) {
       const { data: profiles } = await (supabase.rpc as any)("get_comment_author_profiles", {
@@ -84,61 +89,78 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
     }
 
     setComments(
-      cData.map((c) => ({
-        ...c,
-        author_name: profileMap.get(c.user_id)?.name || "משתמש",
-        author_avatar: profileMap.get(c.user_id)?.avatar || null,
-      }))
+      cData.map((c) => {
+        const profile = c.user_id ? profileMap.get(c.user_id) : undefined;
+        return {
+          ...c,
+          author_name: c.user_id
+            ? profile?.name || "משתמש"
+            : c.guest_name?.trim() || "אורח",
+          author_avatar: c.user_id ? profile?.avatar || null : null,
+        };
+      })
     );
     setLoading(false);
   };
 
-  const handleSubmit = async () => {
-    if (!user) return;
-    const parsed = commentSchema.safeParse({ content, lesson_id: lessonId });
-    if (!parsed.success) {
+  const submitMutation = useMutation({
+    mutationFn: async () => {
+      const parsed = guestCommentSchema.safeParse({
+        content,
+        lesson_id: lessonId,
+        guest_name: guestName,
+      });
+      if (!parsed.success) {
+        throw new Error(parsed.error.errors[0]?.message || "תגובה לא תקינה");
+      }
+
+      if (user) {
+        const { error } = await supabase.from("comments").insert({
+          lesson_id: lessonId,
+          user_id: user.id,
+          content: parsed.data.content,
+        });
+        if (error) throw error;
+      } else {
+        await createGuestComment(lessonId, parsed.data.guest_name || "", parsed.data.content);
+      }
+    },
+    onSuccess: () => {
+      setContent("");
+      setGuestName("");
+      onCountChange?.(1);
+      void fetchComments();
+    },
+    onError: (error) => {
       toast({
         title: "שגיאה",
-        description: parsed.error.errors[0]?.message || "תגובה לא תקינה",
+        description: error instanceof Error ? error.message : "לא ניתן לשלוח את התגובה",
         variant: "destructive",
       });
-      return;
-    }
+    },
+  });
 
-    setSubmitting(true);
-    const { error } = await supabase.from("comments").insert({
-      lesson_id: lessonId,
-      user_id: user.id,
-      content: parsed.data.content,
-    });
-    setSubmitting(false);
-
-    if (error) {
-      toast({
-        title: "שגיאה",
-        description: "לא ניתן לשלוח את התגובה",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setContent("");
-    onCountChange?.(1);
-    fetchComments();
-  };
-
-  const handleDelete = async (commentId: string) => {
-    const { error } = await supabase.from("comments").delete().eq("id", commentId);
-    if (error) {
+  const deleteMutation = useMutation({
+    mutationFn: async (commentId: string) => {
+      const { error } = await supabase.from("comments").delete().eq("id", commentId);
+      if (error) throw error;
+      return commentId;
+    },
+    onSuccess: (commentId) => {
+      onCountChange?.(-1);
+      setComments((prev) => prev.filter((c) => c.id !== commentId));
+    },
+    onError: () => {
       toast({
         title: "שגיאה",
         description: "לא ניתן למחוק את התגובה",
         variant: "destructive",
       });
-      return;
-    }
-    onCountChange?.(-1);
-    setComments((prev) => prev.filter((c) => c.id !== commentId));
+    },
+  });
+
+  const handleSubmit = () => {
+    if (!submitMutation.isPending) submitMutation.mutate();
   };
 
   const remaining = MAX_LEN - content.length;
@@ -146,7 +168,7 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
   const prompt = discussionPrompt?.trim();
 
   return (
-    <Card className="mt-8">
+    <Card id="lesson-comments" className="mt-8 scroll-mt-24">
       <CardContent className="p-6 text-right" dir="rtl">
         <div className="flex items-center justify-end gap-2 mb-6">
           <h2 className="text-2xl font-heading font-semibold">תגובות</h2>
@@ -165,35 +187,50 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
           </div>
         )}
 
-        {user ? (
-          <div className="mb-6">
-            <Textarea
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              maxLength={MAX_LEN}
-              aria-label="כתיבת תגובה"
-              placeholder="שתפו מחשבה, שאלה או חוויה מהשיעור..."
-              className="text-right"
-              dir="rtl"
-              rows={4}
-            />
-            <div className="flex items-center justify-between mt-2">
-              <span
-                className={`text-sm ${
-                  tooLong ? "text-destructive" : "text-muted-foreground"
-                }`}
-              >
-                {remaining} / {MAX_LEN}
-              </span>
-              <Button
-                onClick={handleSubmit}
-                disabled={submitting || content.trim().length === 0 || tooLong}
-              >
-                {submitting ? "שולח..." : "שלח תגובה"}
-              </Button>
+        <div className="mb-6">
+          {!user && (
+            <div className="mb-3">
+              <label htmlFor="guest-name" className="mb-2 block text-sm font-medium">
+                שם או כינוי (אופציונלי)
+              </label>
+              <Input
+                id="guest-name"
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                maxLength={60}
+                placeholder="אורח"
+                className="text-right"
+                dir="rtl"
+              />
             </div>
+          )}
+          <Textarea
+            id="lesson-comment-content"
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            maxLength={MAX_LEN}
+            aria-label="כתיבת תגובה"
+            placeholder="שתפו מחשבה, שאלה או חוויה מהשיעור..."
+            className="text-right"
+            dir="rtl"
+            rows={4}
+          />
+          <div className="flex items-center justify-between mt-2">
+            <span
+              className={`text-sm ${
+                tooLong ? "text-destructive" : "text-muted-foreground"
+              }`}
+            >
+              {remaining} / {MAX_LEN}
+            </span>
+            <Button
+              onClick={handleSubmit}
+              disabled={submitMutation.isPending || content.trim().length === 0 || tooLong}
+            >
+              {submitMutation.isPending ? "שולח..." : "שלח תגובה"}
+            </Button>
           </div>
-        ) : null}
+        </div>
 
         {loading ? (
           <p className="text-muted-foreground text-center py-4">טוען תגובות...</p>
@@ -220,12 +257,13 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
                 <div className="flex-1 text-right">
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <div className="flex items-center gap-2">
-                      {user?.id === c.user_id && (
+                      {(isAdmin || (user && c.user_id === user.id)) && (
                         <Button
                           variant="ghost"
                           size="sm"
                           aria-label="מחק תגובה"
-                          onClick={() => handleDelete(c.id)}
+                          onClick={() => deleteMutation.mutate(c.id)}
+                          disabled={deleteMutation.isPending}
                           className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -243,17 +281,6 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
                 </div>
               </div>
             ))}
-          </div>
-        )}
-
-        {!user && (
-          <div className="mt-6 p-4 bg-muted rounded-md text-center">
-            <p className="text-muted-foreground mb-2">
-              רוצים להצטרף לדיון?
-            </p>
-            <Button asChild variant="default" size="sm">
-              <Link to="/auth">התחבר כדי להגיב</Link>
-            </Button>
           </div>
         )}
       </CardContent>

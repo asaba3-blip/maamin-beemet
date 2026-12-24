@@ -13,8 +13,9 @@ import { useToast } from "@/components/ui/use-toast";
 import { useCanonical } from "@/hooks/useCanonical";
 import DOMPurify from 'dompurify';
 import { LessonComments } from "@/components/LessonComments";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { selectRelatedLessons } from "@/lib/relatedLessons.mjs";
+import { getGuestLike, setGuestLike } from "@/lib/guestEngagement";
 
 const SITE_BASE = "https://maamin-beemet.co.il";
 const SITE_NAME = "לימודי מקרא ויהדות";
@@ -92,6 +93,52 @@ export default function LessonDetail() {
     }
   }, [id, lesson]);
 
+  const likeMutation = useMutation({
+    mutationFn: async (shouldLike: boolean) => {
+      if (!lesson) throw new Error("השיעור לא נטען");
+
+      if (!user) {
+        const result = await setGuestLike(lesson.id, shouldLike);
+        return {
+          isLiked: result.isLiked,
+          likesCount: result.likesCount ?? Math.max(0, lesson.likes_count + (shouldLike ? 1 : -1)),
+        };
+      }
+
+      if (shouldLike) {
+        const { error } = await supabase.from("likes").insert({
+          lesson_id: lesson.id,
+          user_id: user.id,
+        });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from("likes")
+          .delete()
+          .eq("lesson_id", lesson.id)
+          .eq("user_id", user.id);
+        if (error) throw error;
+      }
+
+      return {
+        isLiked: shouldLike,
+        likesCount: Math.max(0, lesson.likes_count + (shouldLike ? 1 : -1)),
+      };
+    },
+    onSuccess: (result) => {
+      setLesson((prev) =>
+        prev ? { ...prev, isLiked: result.isLiked, likes_count: result.likesCount } : prev
+      );
+    },
+    onError: () => {
+      toast({
+        title: "שגיאה",
+        description: "לא ניתן לעדכן את סימון האהבתי. נסו שוב.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const fetchLesson = async () => {
     setIsLoading(true);
     setRelatedLessons([]);
@@ -118,9 +165,15 @@ export default function LessonDetail() {
           .select("id")
           .eq("lesson_id", id)
           .eq("user_id", user.id)
-          .single();
-        
+          .maybeSingle();
+
         isLiked = !!likeData;
+      } else {
+        try {
+          isLiked = await getGuestLike(lessonData.id);
+        } catch (error) {
+          console.error("Error fetching guest like:", error);
+        }
       }
 
       setLesson({
@@ -146,42 +199,14 @@ export default function LessonDetail() {
     }
   };
 
-  const handleLike = async () => {
-    if (!user) {
-      toast({
-        title: "נדרשת התחברות",
-        description: "יש להתחבר כדי לאהוב שיעורים",
-        variant: "destructive",
-      });
-      return;
-    }
+  const handleLike = () => {
+    if (!lesson || likeMutation.isPending) return;
+    likeMutation.mutate(!lesson.isLiked);
+  };
 
-    if (!lesson) return;
-
-    try {
-      if (lesson.isLiked) {
-        await supabase
-          .from("likes")
-          .delete()
-          .eq("lesson_id", lesson.id)
-          .eq("user_id", user.id);
-      } else {
-        await supabase
-          .from("likes")
-          .insert({
-            lesson_id: lesson.id,
-            user_id: user.id,
-          });
-      }
-
-      setLesson({
-        ...lesson,
-        isLiked: !lesson.isLiked,
-        likes_count: lesson.isLiked ? lesson.likes_count - 1 : lesson.likes_count + 1
-      });
-    } catch (error) {
-      console.error("Error updating like:", error);
-    }
+  const handleCommentClick = () => {
+    document.getElementById("lesson-comments")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("lesson-comment-content")?.focus({ preventScroll: true });
   };
 
   const handleShare = () => {
@@ -445,6 +470,8 @@ export default function LessonDetail() {
                   variant="ghost" 
                   size="sm"
                   onClick={handleLike}
+                  disabled={likeMutation.isPending}
+                  aria-pressed={lesson.isLiked}
                   className={`gap-1 ${lesson.isLiked ? 'text-red-500' : 'text-muted-foreground'}`}
                 >
                   <span>{lesson.likes_count}</span>
@@ -522,6 +549,36 @@ export default function LessonDetail() {
               />
             </CardContent>
           </Card>
+
+          <section className="mt-8 print:hidden" aria-labelledby="lesson-engagement-heading" dir="rtl">
+            <Card>
+              <CardContent className="p-6 text-center">
+                <h2 id="lesson-engagement-heading" className="text-xl font-heading font-semibold mb-2">
+                  השיעור עורר בכם מחשבה?
+                </h2>
+                <p className="text-muted-foreground leading-relaxed">
+                  אם השיעור היה מועיל לכם, סמנו אהבתי. יש לכם שאלה או מחשבה? נשמח לקרוא בתגובות.
+                </p>
+                <div className="mt-5 flex flex-col sm:flex-row justify-center gap-3">
+                  <Button
+                    variant={lesson.isLiked ? "default" : "outline"}
+                    onClick={handleLike}
+                    disabled={likeMutation.isPending}
+                    aria-pressed={lesson.isLiked}
+                    className="gap-2"
+                  >
+                    <Heart className={`h-5 w-5 ${lesson.isLiked ? 'fill-current' : ''}`} />
+                    {likeMutation.isPending ? "שומר..." : "אהבתי את השיעור"}
+                    <span>({lesson.likes_count})</span>
+                  </Button>
+                  <Button variant="outline" onClick={handleCommentClick} className="gap-2">
+                    <MessageCircle className="h-5 w-5" />
+                    כתיבת תגובה
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </section>
 
           <LessonComments
             lessonId={lesson.id}

@@ -51,27 +51,30 @@ export type Database = {
         Row: {
           content: string
           created_at: string
+          guest_name: string | null
           id: string
           lesson_id: string
           updated_at: string
-          user_id: string
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
           content: string
           created_at?: string
+          guest_name?: string | null
           id?: string
           lesson_id: string
           updated_at?: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
           content?: string
           created_at?: string
+          guest_name?: string | null
           id?: string
           lesson_id?: string
           updated_at?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -204,22 +207,25 @@ export type Database = {
       likes: {
         Row: {
           created_at: string
+          guest_id: string | null
           id: string
           lesson_id: string
-          user_id: string
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          guest_id?: string | null
           id?: string
           lesson_id: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
           created_at?: string
+          guest_id?: string | null
           id?: string
           lesson_id?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -353,6 +359,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_guest_comment: {
+        Args: { p_content: string; p_guest_name: string; p_lesson_id: string }
+        Returns: string
+      }
       get_audio_analytics: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -381,6 +391,10 @@ export type Database = {
           display_name: string
           user_id: string
         }[]
+      }
+      get_guest_lesson_like: {
+        Args: { p_guest_id: string; p_lesson_id: string }
+        Returns: boolean
       }
       get_lesson_analytics: {
         Args: Record<PropertyKey, never>
@@ -421,6 +435,17 @@ export type Database = {
       increment_lesson_views: {
         Args: { p_lesson_id: string }
         Returns: undefined
+      }
+      set_guest_lesson_like: {
+        Args: {
+          p_guest_id: string
+          p_lesson_id: string
+          p_should_like: boolean
+        }
+        Returns: {
+          is_liked: boolean
+          likes_count: number
+        }[]
       }
     }
     Enums: {
