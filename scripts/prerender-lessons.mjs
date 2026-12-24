@@ -4,6 +4,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { selectRelatedLessons } from '../src/lib/relatedLessons.mjs';
 
 const projectRoot = process.cwd();
 const envPath = path.join(projectRoot, '.env');
@@ -62,7 +63,7 @@ async function getLessons() {
   }
 
   const url = new URL(`${supabaseUrl}/rest/v1/lessons`);
-  url.searchParams.set('select', 'id,title,summary,content,image_url,created_at,updated_at');
+  url.searchParams.set('select', 'id,title,summary,content,image_url,created_at,updated_at,topic_id,related_lessons,published');
   url.searchParams.set('published', 'eq.true');
   url.searchParams.set('order', 'created_at.desc');
 
@@ -114,7 +115,8 @@ function buildHead(lesson) {
     .join('\n    ');
 }
 
-function buildNoscript(lesson) {
+function buildNoscript(lesson, lessons) {
+  const related = selectRelatedLessons(lesson, lessons);
   return [
     '<noscript>',
     `<article lang="he" dir="rtl">`,
@@ -122,6 +124,7 @@ function buildNoscript(lesson) {
     lesson.image_url ? `<img src="${escapeHtml(lesson.image_url)}" alt="${escapeHtml(lesson.title)}" />` : '',
     lesson.summary ? `<p>${escapeHtml(lesson.summary)}</p>` : '',
     `<div>${stripScripts(lesson.content || '')}</div>`,
+    related.length ? `<section aria-label="שיעורים נוספים שיעניינו אותך"><h2>שיעורים נוספים שיעניינו אותך</h2><ul>${related.map(item => `<li><a href="${BASE_URL}/lesson/${escapeHtml(item.id)}">${escapeHtml(item.title)}</a></li>`).join('')}</ul></section>` : '',
     `<p><a href="${BASE_URL}/">${escapeHtml(SITE_NAME)}</a></p>`,
     '</article>',
     '</noscript>',
@@ -130,7 +133,7 @@ function buildNoscript(lesson) {
     .join('\n');
 }
 
-function renderLessonHtml(template, lesson) {
+function renderLessonHtml(template, lesson, lessons) {
   let html = template;
 
   // Drop the site-wide head tags that must not be duplicated per lesson.
@@ -143,7 +146,7 @@ function renderLessonHtml(template, lesson) {
     .replace(/<meta\s+(?:name|property)="twitter:[^"]*"[^>]*>\s*/gi, '');
 
   html = html.replace('</head>', `  ${buildHead(lesson)}\n  </head>`);
-  html = html.replace('<div id="root"></div>', `<div id="root"></div>\n    ${buildNoscript(lesson)}`);
+  html = html.replace('<div id="root"></div>', `<div id="root"></div>\n    ${buildNoscript(lesson, lessons)}`);
   return html;
 }
 
@@ -154,7 +157,7 @@ async function prerender() {
   for (const lesson of lessons) {
     const dir = path.join(distDir, 'lesson', lesson.id);
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, 'index.html'), renderLessonHtml(template, lesson), 'utf8');
+    await fs.writeFile(path.join(dir, 'index.html'), renderLessonHtml(template, lesson, lessons), 'utf8');
   }
 
   const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : undefined);

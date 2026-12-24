@@ -13,6 +13,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { useCanonical } from "@/hooks/useCanonical";
 import DOMPurify from 'dompurify';
 import { LessonComments } from "@/components/LessonComments";
+import { useQuery } from "@tanstack/react-query";
+import { selectRelatedLessons } from "@/lib/relatedLessons.mjs";
 
 const SITE_BASE = "https://maamin-beemet.co.il";
 const SITE_NAME = "לימודי מקרא ויהדות";
@@ -32,6 +34,7 @@ interface Lesson {
   created_at: string;
   updated_at?: string | null;
   related_lessons?: string[];
+  topic_id?: string | null;
   topic: {
     name: string;
   };
@@ -55,7 +58,18 @@ export default function LessonDetail() {
   const { toast } = useToast();
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [relatedLessons, setRelatedLessons] = useState<RelatedLesson[]>([]);
-  const [moreLessons, setMoreLessons] = useState<RelatedLesson[]>([]);
+  const { data: recommendationCandidates = [] } = useQuery({
+    queryKey: ['published-lesson-recommendations'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('lessons')
+        .select('id, title, summary, topic_id, related_lessons, published, created_at')
+        .eq('published', true).order('created_at', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 60_000,
+  });
+  const moreLessons = lesson?.id === id ? selectRelatedLessons(lesson, recommendationCandidates) : [];
   const [isLoading, setIsLoading] = useState(true);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const viewTrackedRef = useRef(false);
@@ -78,26 +92,9 @@ export default function LessonDetail() {
     }
   }, [id, lesson]);
 
-  // Fetch a few other published lessons for internal linking (SEO + discovery)
-  useEffect(() => {
-    if (!id) return;
-    let active = true;
-    (async () => {
-      const { data } = await supabase
-        .from("lessons")
-        .select("id, title, summary")
-        .eq("published", true)
-        .neq("id", id)
-        .order("created_at", { ascending: false })
-        .limit(4);
-      if (active && data) setMoreLessons(data);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
   const fetchLesson = async () => {
+    setIsLoading(true);
+    setRelatedLessons([]);
     try {
       const { data: lessonData, error } = await supabase
         .from("lessons")
@@ -405,14 +402,13 @@ export default function LessonDetail() {
                 <h2 className="text-sm font-semibold text-muted-foreground mb-3">שיעורים קשורים:</h2>
                 <div className="flex flex-wrap gap-2">
                   {relatedLessons.map((relatedLesson) => (
-                    <Button
+                    <Button asChild
                       key={relatedLesson.id}
                       variant="outline"
                       size="sm"
-                      onClick={() => navigate(`/lesson/${relatedLesson.id}`)}
-                      className="text-sm"
+                      className="text-sm max-w-full h-auto whitespace-normal text-right py-2"
                     >
-                      {relatedLesson.title}
+                      <Link to={`/lesson/${relatedLesson.id}`}>{relatedLesson.title}</Link>
                     </Button>
                   ))}
                 </div>
@@ -444,7 +440,7 @@ export default function LessonDetail() {
             </p>
 
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
+              <div className="flex min-w-0 flex-wrap items-center gap-4">
                 <Button 
                   variant="ghost" 
                   size="sm"
@@ -538,9 +534,9 @@ export default function LessonDetail() {
           />
 
           {moreLessons.length > 0 && (
-            <section className="mt-12" aria-labelledby="more-lessons-heading">
+            <section className="mt-12 print:hidden" aria-labelledby="more-lessons-heading" dir="rtl">
               <h2 id="more-lessons-heading" className="text-2xl font-heading font-bold mb-4 text-right">
-                שיעורים נוספים
+                שיעורים נוספים שיעניינו אותך
               </h2>
               <div className="grid gap-4 md:grid-cols-2">
                 {moreLessons.map((item) => (
