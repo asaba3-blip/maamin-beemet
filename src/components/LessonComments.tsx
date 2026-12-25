@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Trash2, MessageCircle, Sparkles } from "lucide-react";
 import { guestCommentSchema } from "@/lib/validation";
+import { commentThreads, removedCommentCount } from "@/lib/commentThreads";
 import { createGuestComment } from "@/lib/guestEngagement";
 
 interface CommentRow {
@@ -18,6 +19,8 @@ interface CommentRow {
   created_at: string;
   user_id: string | null;
   guest_name: string | null;
+  parent_id?: string | null;
+  is_admin_reply?: boolean;
   author_name: string;
   author_avatar: string | null;
 }
@@ -60,7 +63,7 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
     setLoading(true);
     const { data: cData, error } = await supabase
       .from("comments")
-      .select("id, content, created_at, user_id, guest_name")
+      .select("id, content, created_at, user_id, guest_name, parent_id, is_admin_reply")
       .eq("lesson_id", lessonId)
       .order("created_at", { ascending: false });
 
@@ -147,8 +150,8 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
       return commentId;
     },
     onSuccess: (commentId) => {
-      onCountChange?.(-1);
-      setComments((prev) => prev.filter((c) => c.id !== commentId));
+      onCountChange?.(-removedCommentCount(comments, commentId));
+      setComments((prev) => prev.filter((c) => c.id !== commentId && c.parent_id !== commentId));
     },
     onError: () => {
       toast({
@@ -166,6 +169,50 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
   const remaining = MAX_LEN - content.length;
   const tooLong = content.length > MAX_LEN;
   const prompt = discussionPrompt?.trim();
+
+  const renderComment = (c: CommentRow) => (
+
+              <div
+                key={c.id}
+                id={`comment-${c.id}`}
+                className="flex gap-3 p-4 bg-muted/40 rounded-md scroll-mt-24 target:ring-2 target:ring-primary"
+              >
+                <Avatar className="h-10 w-10 shrink-0">
+                  {c.author_avatar && (
+                    <AvatarImage src={c.author_avatar} alt={c.author_name} />
+                  )}
+                  <AvatarFallback>
+                    {c.author_name.charAt(0)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1 text-right">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <div className="flex items-center gap-2">
+                      {(isAdmin || (user && c.user_id === user.id)) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label="מחק תגובה"
+                          onClick={() => deleteMutation.mutate(c.id)}
+                          disabled={deleteMutation.isPending}
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                      <span className="text-xs text-muted-foreground">
+                        {new Date(c.created_at).toLocaleDateString("he-IL")}
+                      </span>
+                    </div>
+                    <span className="font-semibold text-sm">{c.author_name}{c.is_admin_reply && <span className="mr-2 text-xs text-primary">מנהל האתר</span>}</span>
+                  </div>
+                  <p className="text-sm text-foreground break-words whitespace-pre-wrap">
+                    {c.content}
+                  </p>
+                </div>
+              </div>
+
+  );
 
   return (
     <Card id="lesson-comments" className="mt-8 scroll-mt-24">
@@ -240,45 +287,10 @@ export function LessonComments({ lessonId, discussionPrompt, onCountChange }: Pr
           </p>
         ) : (
           <div className="space-y-4">
-            {comments.map((c) => (
-              <div
-                key={c.id}
-                id={`comment-${c.id}`}
-                className="flex gap-3 p-4 bg-muted/40 rounded-md scroll-mt-24 target:ring-2 target:ring-primary"
-              >
-                <Avatar className="h-10 w-10 shrink-0">
-                  {c.author_avatar && (
-                    <AvatarImage src={c.author_avatar} alt={c.author_name} />
-                  )}
-                  <AvatarFallback>
-                    {c.author_name.charAt(0)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex-1 text-right">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <div className="flex items-center gap-2">
-                      {(isAdmin || (user && c.user_id === user.id)) && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label="מחק תגובה"
-                          onClick={() => deleteMutation.mutate(c.id)}
-                          disabled={deleteMutation.isPending}
-                          className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                      <span className="text-xs text-muted-foreground">
-                        {new Date(c.created_at).toLocaleDateString("he-IL")}
-                      </span>
-                    </div>
-                    <span className="font-semibold text-sm">{c.author_name}</span>
-                  </div>
-                  <p className="text-sm text-foreground break-words whitespace-pre-wrap">
-                    {c.content}
-                  </p>
-                </div>
+            {commentThreads(comments).map(({ comment, replies }) => (
+              <div key={comment.id}>
+                {renderComment(comment)}
+                {replies.length > 0 && <div className="mr-4 sm:mr-10 mt-2 border-r-2 border-primary/20 pr-3 space-y-2">{replies.slice().reverse().map(renderComment)}</div>}
               </div>
             ))}
           </div>

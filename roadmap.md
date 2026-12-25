@@ -7,3 +7,5 @@
 - [ ] First ad campaign: settle brief (goal, audience, budget, channel) — waiting on user answers
 
 - [x] Sharpen summaries, openings and headings in the Akedah, graves and “What is divine providence?” lessons without changing the author’s position
+
+- [x] Central admin comments, likes and public replies (automated and fixture-browser checks passed; real admin session unavailable)

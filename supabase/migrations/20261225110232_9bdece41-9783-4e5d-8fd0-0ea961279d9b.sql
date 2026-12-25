@@ -1,0 +1,2 @@
+DROP POLICY "Admins can read every comment" ON public.comments;
+ALTER POLICY "Anyone can view comments on published lessons" ON public.comments USING ((EXISTS (SELECT 1 FROM public.lessons WHERE lessons.id = comments.lesson_id AND lessons.published = true)) OR (SELECT public.has_role(auth.uid(), 'admin')));

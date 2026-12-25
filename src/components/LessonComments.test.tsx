@@ -99,3 +99,24 @@ describe("LessonComments guest participation", () => {
     expect(screen.queryByText("תגובה להסרה")).not.toBeInTheDocument();
   });
 });
+
+
+describe("public admin replies", () => {
+  it("shows replies under their parent and removes all three rows on parent deletion", async () => {
+    mocks.auth = {user: {id:"admin-id"}, isAdmin:true};
+    mocks.rpc.mockResolvedValue({data:[{user_id:"admin-id",display_name:"הכותב",avatar_url:null}]});
+    mockComments([
+      {id:"root",content:"תגובה מקורית",created_at:"2026-12-25T10:00:00Z",user_id:null,guest_name:"דני",parent_id:null},
+      {id:"reply",content:"תשובה ראשונה",created_at:"2026-12-25T11:00:00Z",user_id:"admin-id",guest_name:null,parent_id:"root",is_admin_reply:true},
+      {id:"reply2",content:"תשובה שנייה",created_at:"2026-12-25T12:00:00Z",user_id:"admin-id",guest_name:null,parent_id:"root",is_admin_reply:true},
+    ]);
+    const onCountChange=vi.fn();
+    renderComments(<LessonComments lessonId={LESSON_ID} onCountChange={onCountChange}/>);
+    await screen.findByText("תשובה שנייה");
+    expect(screen.getAllByText("מנהל האתר")).toHaveLength(2);
+    const parent=document.getElementById("comment-root")!;
+    fireEvent.click(parent.querySelector('button')!);
+    await waitFor(()=>expect(onCountChange).toHaveBeenCalledWith(-3));
+    expect(screen.queryByText("תשובה ראשונה")).not.toBeInTheDocument();
+  });
+});

@@ -30,7 +30,8 @@ export function AdminCommentsBell() {
   const fetchComments = useCallback(async () => {
     const { data: cData } = await supabase
       .from("comments")
-      .select("id, content, created_at, user_id, lesson_id")
+      .select("id, content, created_at, user_id, lesson_id, guest_name")
+      .is("parent_id", null)
       .order("created_at", { ascending: false })
       .limit(20);
     if (!cData || cData.length === 0) {
@@ -38,7 +39,7 @@ export function AdminCommentsBell() {
       return;
     }
     const lessonIds = Array.from(new Set(cData.map((c) => c.lesson_id)));
-    const userIds = Array.from(new Set(cData.map((c) => c.user_id)));
+    const userIds = Array.from(new Set(cData.map((c) => c.user_id).filter((id): id is string => Boolean(id))));
     const [{ data: lessons }, { data: profiles }] = await Promise.all([
       supabase.from("lessons").select("id, title").in("id", lessonIds),
       supabase.from("profiles").select("user_id, display_name").in("user_id", userIds),
@@ -52,7 +53,7 @@ export function AdminCommentsBell() {
         created_at: c.created_at,
         lesson_id: c.lesson_id,
         lesson_title: lMap.get(c.lesson_id) || "שיעור",
-        author_name: pMap.get(c.user_id) || "משתמש",
+        author_name: c.user_id ? pMap.get(c.user_id) || "משתמש" : c.guest_name || "אורח",
       }))
     );
   }, []);
@@ -151,6 +152,7 @@ export function AdminCommentsBell() {
             })}
           </ul>
         )}
+        <Link to="/admin/engagement" onClick={() => setOpen(false)} className="block border-t p-3 text-center text-primary font-semibold">כל התגובות</Link>
       </DropdownMenuContent>
     </DropdownMenu>
   );

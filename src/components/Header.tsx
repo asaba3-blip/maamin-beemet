@@ -100,6 +100,9 @@ export function Header({
                         <Settings className="h-4 w-4 ml-2" />
                         <span>פאנל ניהול</span>
                       </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => navigate('/admin/engagement')}>
+                        <span>תגובות ואהבתי</span>
+                      </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => navigate('/admin/analytics')}>
                         <BarChart3 className="h-4 w-4 ml-2" />
                         <span>דשבורד אנליטיקה</span>

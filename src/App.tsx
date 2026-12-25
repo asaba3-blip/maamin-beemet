@@ -7,6 +7,7 @@ import { Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import LessonDetail from "./pages/LessonDetail";
+import AdminEngagement from "./pages/AdminEngagement";
 import AdminAnalytics from "./pages/AdminAnalytics";
 import NotFound from "./pages/NotFound";
 import Recordings from "./pages/Recordings";
@@ -38,6 +39,7 @@ const App = () => (
         <Route path="/" element={<Index />} />
         <Route path="/auth" element={<Auth />} />
         <Route path="/lesson/:id" element={<LessonDetail />} />
+        <Route path="/admin/engagement" element={<AdminEngagement />} />
         <Route path="/admin/analytics" element={<AdminAnalytics />} />
         <Route path="/recordings" element={<Recordings />} />
         {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

@@ -53,7 +53,9 @@ export type Database = {
           created_at: string
           guest_name: string | null
           id: string
+          is_admin_reply: boolean
           lesson_id: string
+          parent_id: string | null
           updated_at: string
           user_id: string | null
         }
@@ -63,7 +65,9 @@ export type Database = {
           created_at?: string
           guest_name?: string | null
           id?: string
+          is_admin_reply?: boolean
           lesson_id: string
+          parent_id?: string | null
           updated_at?: string
           user_id?: string | null
         }
@@ -72,7 +76,9 @@ export type Database = {
           created_at?: string
           guest_name?: string | null
           id?: string
+          is_admin_reply?: boolean
           lesson_id?: string
+          parent_id?: string | null
           updated_at?: string
           user_id?: string | null
         }
@@ -82,6 +88,13 @@ export type Database = {
             columns: ["lesson_id"]
             isOneToOne: false
             referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "comments"
             referencedColumns: ["id"]
           },
         ]
