@@ -9,7 +9,7 @@ vi.mock('@/hooks/use-toast',()=>({useToast:()=>({toast:mocks.toast})}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{from:mocks.from}}));
 import AdminEngagement from './AdminEngagement';
 const lesson='fabbfd69-f2a5-476e-a7ed-af03bc20d130';
-function show(){render(<HelmetProvider><MemoryRouter><QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><AdminEngagement /></QueryClientProvider></MemoryRouter></HelmetProvider>);}
+function show(path="/"){render(<HelmetProvider><MemoryRouter initialEntries={[path]}><QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><AdminEngagement /></QueryClientProvider></MemoryRouter></HelmetProvider>);}
 beforeEach(()=>{
  mocks.auth={user:{id:'admin'},isAdmin:true,isLoading:false};
  mocks.rows=[{id:'root',content:'שאלת הקורא',guest_name:'דני',user_id:null,lesson_id:lesson,parent_id:null,created_at:'2026-12-25T10:00:00Z'}];
@@ -23,6 +23,15 @@ beforeEach(()=>{
  }));
 });
 describe('central engagement',()=>{
+ it('filters likes by lesson and keeps the filter when switching to comments',async()=>{
+  show('/?tab=likes&lesson=another');
+  await screen.findByText('אין סימוני אהבתי');
+  expect(screen.queryByRole('link',{name:'שיעור לבדיקה'})).not.toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole('tab',{name:'תגובות'}), {button:0, ctrlKey:false});
+  await screen.findByText('אין תגובות להצגה');
+  expect(screen.queryByText('שאלת הקורא')).not.toBeInTheDocument();
+ });
+
  it('publishes a reply under the selected lesson and removes unanswered status',async()=>{
   show();await screen.findByText('שאלת הקורא');
   expect(screen.getByRole('link',{name:'שיעור לבדיקה'})).toHaveAttribute('href',`/lesson/${lesson}#comment-root`);
